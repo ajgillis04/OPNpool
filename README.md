@@ -2,6 +2,29 @@
 ![GitHub release (latest by date including pre-releases)](https://img.shields.io/github/v/release/cvonk/OPNpool_meets_ESPHome?include_prereleases&logo=DocuSign&logoColor=%23fff)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
+## About this fork (`easytouch` branch)
+
+This is cvonk's OPNpool with a few fixes I needed to get it controlling my Pentair EasyTouch (firmware 2.150). Reading worked from day one, but nothing I sent was accepted: Home Assistant would flip a circuit on and it would drop back off at the next broadcast. I swapped RS-485 boards twice before finding it was software.
+
+What's changed:
+
+- **Protocol version learned from the controller.** OPNpool always sent A5 packets with version 0x01. My EasyTouch broadcasts with 0x39 and ignores anything that doesn't match, so it never answered a request or took a circuit change. It now copies the version from the controller's own broadcasts (0x01 until it has seen one, so nothing changes for controllers that already worked). This is the fix that mattered.
+- **Sends as the wireless remote (0x22)** instead of 0x21. That's the address ScreenLogic uses. It didn't fix anything for me on its own, but it's the same change as in [PR #35](https://github.com/cvonk/OPNpool/pull/35).
+- **Pull-up on the RS-485 RX pin.** Auto-direction TTL-to-RS485 boards only pull RXD low. Arduino turns the pull-up on, ESP-IDF doesn't, so an ESP32-C6 received nothing without it.
+- **Builds on ESPHome 2025.11**, where `ClimateCall::get_custom_preset()` returns a `const char *`.
+
+My setup: Waveshare ESP32-C6-DEV-KIT-N8, Waveshare RS485 Board (3.3V, SP3485) with RSE on GPIO4 (`rts_pin: 4`), ESPHome 2025.11.0. To use it:
+
+```yaml
+external_components:
+  - source: github://ajgillis04/OPNpool@easytouch
+    components: [opnpool]
+```
+
+Everything else below is the original README. If these changes get merged upstream I'll go back to the original project.
+
+---
+
 > OPNpool moved to a ESPHome/PlatformIO based build system.  If you are looking for the last standalone version, you will find that in the `standalone` branch, or download the most recent `v1` release.
 
 Ever dreamed of making your pool smarter and easier to manage? If you’ve ever owned a backyard pool, you know it’s not just about swimming—there’s a whole world of chemicals, covers, vacuums, brushes, and fiddling with thermostats and circuits. Even with a saltwater pool, you’ve got to keep a close eye on things!
