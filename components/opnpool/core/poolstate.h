@@ -296,6 +296,7 @@ struct poolstate_t {
     poolstate_thermo_t  thermos[enum_count<poolstate_thermo_typ_t>()];   ///< Thermostat states.
     poolstate_uint8_t   temps[enum_count<poolstate_temp_typ_t>()];       ///< Temperature readings.
     poolstate_sched_t   scheds[enum_count<network_pool_circuit_t>()];    ///< Circuit schedules.
+    uint32_t            active_bits;                                     ///< Raw active bits, bit n is circuit n+1. Covers circuits not in circuits[].
 };
 
 /// @}

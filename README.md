@@ -29,6 +29,20 @@ time:
 
 - **`read_config()` to see what's stored in the panel.** Logs the speed the panel holds for each pump circuit and the circuit names (as Pentair name ids, custom names as text). It only reads, nothing is changed. Look for lines starting with `config:`, it takes about two minutes.
 
+- **`set_circuit()` and `is_circuit_active()` for the other circuits.** The built-in switches cover circuits 1 to 9. On my EasyTouch the switches called Feature1 to Feature4 are really Aux 4 to Aux 7, and the panel's Features 1 to 8 are circuits 11 to 18. Add those with a template switch:
+
+```yaml
+switch:
+  - platform: template
+    name: "Panel Feature 1"
+    restore_mode: DISABLED
+    lambda: return id(opnpool_1).is_circuit_active(11);
+    turn_on_action:
+      - lambda: id(opnpool_1).set_circuit(11, true);
+    turn_off_action:
+      - lambda: id(opnpool_1).set_circuit(11, false);
+```
+
 I'm on ESPHome 2025.11.0. It doesn't build on 2026.12 yet: that version uses native ESP-IDF 6 builds, which ignore the include path OPNpool sets.
 
 My setup: Waveshare ESP32-C6-DEV-KIT-N8, Waveshare RS485 Board (3.3V, SP3485) with RSE on GPIO4 (`rts_pin: 4`), ESPHome 2025.11.0. To use it:

@@ -864,6 +864,10 @@ _ctrl_state(cJSON * const dbg, network_ctrl_state_bcast_t const * const msg,  po
     _update_system_time(dbg, msg, &state->system.tod.time);
     _update_circuits(dbg, msg, state->circuits);
 
+    state->active_bits = static_cast<uint32_t>(msg->active.to_uint16()) |
+                         static_cast<uint32_t>(msg->active_3) << 16 |
+                         static_cast<uint32_t>(msg->active_4) << 24;
+
     if (ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE) {
         poolstate_rx_log::add_state(dbg, poolstate_rx_log::KEY_STATE, state);
     }

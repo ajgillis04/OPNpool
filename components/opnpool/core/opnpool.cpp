@@ -517,6 +517,44 @@ OpnPool::sync_clock(ESPTime const & now, uint8_t const tolerance_min)
 }
 
 void
+OpnPool::set_circuit(uint8_t const circuit, bool const value)
+{
+    if (circuit == 0 || !poolState_ || !ipc_) return;
+
+    poolstate_t state;
+    poolState_->get(&state);
+
+    datalink_addr_t const controller_addr = state.system.addr.value;
+    if (!state.system.addr.valid || !controller_addr.is_controller()) {
+        ESP_LOGW(TAG, "set_circuit: controller address still unknown");
+        return;
+    }
+
+    network_msg_t msg = {};
+    msg.src = datalink_addr_t::wireless_remote();
+    msg.dst = controller_addr;
+    msg.typ = network_msg_typ_t::CTRL_CIRCUIT_SET;
+    msg.u.a5.ctrl_circuit_set.circuit_plus_1 = circuit;
+    msg.u.a5.ctrl_circuit_set.set_value(value);
+
+    if (ipc_send_network_msg_to_pool_task(&msg, ipc_) != ESP_OK) {
+        ESP_LOGW(TAG, "Failed to send CIRCUIT_SET message to pool task");
+    }
+}
+
+optional<bool>
+OpnPool::is_circuit_active(uint8_t const circuit)
+{
+    if (circuit == 0 || circuit > 32 || !poolState_) return {};
+
+    poolstate_t state;
+    poolState_->get(&state);
+    if (!state.circuits[0].active.valid) return {};
+
+    return ((state.active_bits >> (circuit - 1)) & 1U) != 0;
+}
+
+void
 OpnPool::read_config()
 {
     pool_task_request_config();

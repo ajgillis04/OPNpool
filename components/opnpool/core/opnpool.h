@@ -24,6 +24,7 @@
 #include <esp_types.h>
 #include <esphome/core/component.h>
 #include <esphome/core/time.h>
+#include <esphome/core/optional.h>
 
 #include "utils/enum_helpers.h"
 #include "opnpool_ids.h"
@@ -153,6 +154,13 @@ class OpnPool : public Component {
     /// Reads the pump speeds and circuit names from the controller and logs them ("config: ..").
     /// Read only. Starts within 30 seconds and takes about two minutes.
     void read_config();
+
+    /// Switches a circuit by its number in the panel. For circuits without a switch of their
+    /// own, e.g. the EasyTouch features that start at circuit 11.
+    void set_circuit(uint8_t circuit, bool value);
+
+    /// State of a circuit by its number in the panel (1..32), empty until the first broadcast.
+    optional<bool> is_circuit_active(uint8_t circuit);
     
   protected:
     rs485_pins_t rs485_pins_;                ///< RS-485 GPIO pin configuration.
