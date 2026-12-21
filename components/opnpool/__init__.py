@@ -102,6 +102,10 @@ CONF_ANALOG_SENSORS = { # keys are used to overwrite sensor_id_t enum in opnpool
     "chlorinator_salt":    {"unit": UNIT_PARTS_PER_MILLION, CONF_DEVICE_CLASS: DEVICE_CLASS_EMPTY, CONF_STATE_CLASS: STATE_CLASS_MEASUREMENT},
     "primary_pump_error":  {"unit": UNIT_EMPTY, CONF_DEVICE_CLASS: DEVICE_CLASS_EMPTY, CONF_STATE_CLASS: STATE_CLASS_MEASUREMENT},
 }
+
+# Created only when listed in the YAML: most pools have no solar sensors, and
+# these otherwise show up as a constant 0 C / 32 F.
+OPT_IN_ANALOG_SENSORS = {"solar1_temperature", "solar2_temperature"}
 CONF_BINARY_SENSORS = [  # used to overwrite binary_sensor_id_t enum in opnpool.h
     "primary_pump_running",
     "mode_service",
@@ -149,7 +153,7 @@ CONFIG_SCHEMA = cv.Schema({
         }) for key in CONF_SWITCHES
     },
     **{
-        cv.Optional(key, default={"name": key.replace("_", " ").title()}): sensor.sensor_schema(OpnPoolSensor).extend({
+        (cv.Optional(key) if key in OPT_IN_ANALOG_SENSORS else cv.Optional(key, default={"name": key.replace("_", " ").title()})): sensor.sensor_schema(OpnPoolSensor).extend({
             cv.GenerateID(): cv.declare_id(OpnPoolSensor),
             cv.Optional(CONF_UNIT_OF_MEASUREMENT, default=CONF_ANALOG_SENSORS[key]["unit"]): cv.string,
             cv.Optional(CONF_DEVICE_CLASS, default=CONF_ANALOG_SENSORS[key][CONF_DEVICE_CLASS]): cv.string,
@@ -296,6 +300,8 @@ async def to_code(config):
 
     # register analog sensors (constructor injection)
     for id, sensor_key in enumerate(CONF_ANALOG_SENSORS):
+        if sensor_key not in config:
+            continue  # opt-in sensor not listed in the YAML
         entity_cfg = config[sensor_key]
         if CONF_ID not in entity_cfg:
             entity_cfg[CONF_ID] = cg.new_id()
