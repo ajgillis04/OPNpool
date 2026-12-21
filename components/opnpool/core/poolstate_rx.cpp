@@ -677,12 +677,25 @@ _ctrl_circuit_set(cJSON * const dbg, network_ctrl_circuit_set_t const * const ms
  * the received controller schedule response message. If verbose logging is enabled, the
  * updated schedule information is added to the debug JSON object.
  */
+/// Set once the controller answers EasyTouch schedule-slot requests. From then on the
+/// CTRL_SCHED_RESP format, which an EasyTouch doesn't use for schedules, is ignored.
+static bool _have_scheds_slots = false;
+
+/// Circuit (index + 1) held by each EasyTouch schedule slot, 0 if unused or unknown.
+static uint8_t _scheds_slot_circuit[NETWORK_CTRL_SCHEDS_COUNT] = {};
+
+/// Bit (id - 1) set once that EasyTouch schedule slot has been received.
+static uint16_t _scheds_slots_seen = 0;
+
 static void
 _ctrl_sched_resp(cJSON * const dbg, network_ctrl_sched_resp_t const * const msg, poolstate_t * const state)
 {
     if (!msg || !state) {
         ESP_LOGW(TAG, "null to %s", __func__);
         return;
+    }
+    if (_have_scheds_slots) {
+        return;  // EasyTouch: schedules come from CTRL_SCHEDS_RESP instead
     }
     poolstate_sched_t * const state_scheds = state->scheds;
     memset(state_scheds, 0, sizeof(state->scheds));
@@ -709,13 +722,78 @@ _ctrl_sched_resp(cJSON * const dbg, network_ctrl_sched_resp_t const * const msg,
                 .stop = stop
             };
         } else {
-            ESP_LOGW(TAG, "circuit %u>=%zu", circuit_idx, std::size(state->scheds));
+            ESP_LOGV(TAG, "circuit %u>=%zu", circuit_idx, std::size(state->scheds));
         }
     }
 
     if (ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE) {
         poolstate_rx_log::add_scheds(dbg, poolstate_rx_log::KEY_SCHEDS, state->scheds);
     }
+}
+
+/**
+ * @brief       Process one EasyTouch schedule slot (CTRL_SCHEDS_RESP).
+ *
+ * @param dbg   Optional JSON object for verbose debug logging.
+ * @param msg   Pointer to the received network_ctrl_scheds_resp_t message.
+ * @param state Pointer to the poolstate_t structure to update.
+ *
+ * Updates the per-circuit schedule from the slot. A circuit that no slot holds is marked
+ * inactive: right away if this slot used to hold it, otherwise once all slots were seen.
+ * When several slots hold the same circuit, the last one received is shown.
+ */
+static void
+_ctrl_scheds_resp(cJSON * const dbg, network_ctrl_scheds_resp_t const * const msg, poolstate_t * const state)
+{
+    (void) dbg;
+    if (!msg || !state) {
+        ESP_LOGW(TAG, "null to %s", __func__);
+        return;
+    }
+    uint8_t const sched_id = msg->sched_id;
+    if (sched_id < 1 || sched_id > NETWORK_CTRL_SCHEDS_COUNT) {
+        ESP_LOGW(TAG, "schedule slot %u out of range", sched_id);
+        return;
+    }
+    _have_scheds_slots = true;
+
+    uint8_t const circuit_count = static_cast<uint8_t>(std::size(state->scheds));
+    uint8_t circuit_plus_1 = msg->circuit_plus_1;
+    if (circuit_plus_1 > circuit_count) {
+        ESP_LOGV(TAG, "schedule slot %u: circuit %u not supported", sched_id, circuit_plus_1);
+        circuit_plus_1 = 0;
+    }
+
+    uint8_t const prev = _scheds_slot_circuit[sched_id - 1];
+    _scheds_slot_circuit[sched_id - 1] = circuit_plus_1;
+
+    _scheds_slots_seen |= static_cast<uint16_t>(1U << (sched_id - 1));
+    bool const all_seen = _scheds_slots_seen == (1U << NETWORK_CTRL_SCHEDS_COUNT) - 1;
+
+        // once every slot has been seen, show circuits without a schedule as inactive
+    for (uint8_t cp1 = 1; cp1 <= circuit_count; cp1++) {
+        if (cp1 == circuit_plus_1 || (cp1 != prev && !all_seen)) {
+            continue;
+        }
+        bool held = false;
+        for (uint8_t ii = 0; ii < NETWORK_CTRL_SCHEDS_COUNT; ii++) {
+            if (_scheds_slot_circuit[ii] == cp1) { held = true; }
+        }
+        if (!held) {
+            state->scheds[cp1 - 1] = { .valid = true, .active = false, .start = 0, .stop = 0 };
+        }
+    }
+
+    if (circuit_plus_1 != 0) {
+        state->scheds[circuit_plus_1 - 1] = {
+            .valid = true,
+            .active = true,
+            .start = static_cast<uint16_t>(msg->start.hour * 60 + msg->start.minute),
+            .stop = static_cast<uint16_t>(msg->stop.hour * 60 + msg->stop.minute)
+        };
+    }
+    ESP_LOGV(TAG, "schedule slot %u: circuit+1=%u %02u:%02u-%02u:%02u days=0x%02X", sched_id, msg->circuit_plus_1,
+             msg->start.hour, msg->start.minute, msg->stop.hour, msg->stop.minute, msg->day_of_week);
 }
 
 /**
@@ -1065,7 +1143,7 @@ update_state(network_msg_t const * const msg, poolstate_t * const new_state)
         case network_msg_typ_t::CTRL_SCHEDS_REQ:
             break;
         case network_msg_typ_t::CTRL_SCHEDS_RESP:
-            _ctrl_hex_bytes(dbg, msg->u.raw, sizeof(network_ctrl_scheds_resp_t));
+            _ctrl_scheds_resp(dbg, &msg->u.a5.ctrl_scheds_resp, new_state);
             break;
         case network_msg_typ_t::CTRL_CHEM_REQ:
             break;

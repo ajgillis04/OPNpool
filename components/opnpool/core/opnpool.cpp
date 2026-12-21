@@ -144,6 +144,10 @@ _publish_schedule_if(OpnPoolTextSensor * const sensor, poolstate_sched_t const *
     if (sensor == nullptr || !sched->valid) {
         return;
     }
+    if (!sched->active) {
+        sensor->publish_value_if_changed("none");
+        return;
+    }
     char buf[16];  // HH:MM-HH:MM\0
 
     snprintf(buf, sizeof(buf), "%02d:%02d-%02d:%02d",

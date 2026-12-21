@@ -294,16 +294,21 @@ struct network_ctrl_chem_req_t {
     uint8_t unknown;  // 0xD2
 } PACK8;
 
+    // number of EasyTouch schedule slots; sched_id ranges 1..NETWORK_CTRL_SCHEDS_COUNT
+constexpr uint8_t NETWORK_CTRL_SCHEDS_COUNT = 12;
+
 struct network_ctrl_scheds_req_t {
     uint8_t sched_id;  // 0x01 (1 - 12)
 } PACK8;
 
+    // EasyTouch reports one schedule slot per CTRL_SCHEDS_RESP (request CTRL_SCHEDS_REQ
+    // with the slot id). The day bitmask is Sunday-first, the same as in CTRL_TIME_RESP.
 struct network_ctrl_scheds_resp_t {
-    uint8_t                sched_id;     // 0 
-    network_pool_circuit_t circuit;      // 1
-    network_time_t         start;        // 2..3
-    network_time_t         stop;         // 4..5
-    uint8_t                day_of_week;  // 6 ///< bitmask Mon (0x01), Tue (0x02), Wed (0x04), Thu(0x08), Fri (0x10), Sat (0x20), Sun(0x40)
+    uint8_t                sched_id;        // 0
+    uint8_t                circuit_plus_1;  // 1 ///< circuit index + 1 (0 = unused slot)
+    network_time_t         start;           // 2..3
+    network_time_t         stop;            // 4..5
+    uint8_t                day_of_week;     // 6 ///< bitmask Sun (0x01), Mon (0x02), Tue (0x04), Wed (0x08), Thu (0x10), Fri (0x20), Sat (0x40)
 } PACK8;
 
 struct network_ctrl_heat_resp_t {
