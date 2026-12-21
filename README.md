@@ -12,6 +12,20 @@ What's changed:
 - **Sends as the wireless remote (0x22)** instead of 0x21. That's the address ScreenLogic uses. It didn't fix anything for me on its own, but it's the same change as in [PR #35](https://github.com/cvonk/OPNpool/pull/35).
 - **Pull-up on the RS-485 RX pin.** Auto-direction TTL-to-RS485 boards only pull RXD low. Arduino turns the pull-up on, ESP-IDF doesn't, so an ESP32-C6 received nothing without it.
 - **Builds on ESPHome 2025.11**, where `ClimateCall::get_custom_preset()` returns a `const char *`.
+- **Reads EasyTouch schedules.** The EasyTouch keeps 12 schedule slots, read one at a time (request 0xD1, reply 0x11). The pool/spa schedule sensors now show them ("none" when a circuit has no schedule) instead of staying empty with a "circuit 64>=9" warning every 30 seconds.
+- **`sync_clock()` to keep the controller's clock right.** My ScreenLogic used to do this; since it died the panel drifted and stayed an hour out after DST changes. Call it from an ESPHome `time:` trigger and it only sets the clock when it's more than 2 minutes off:
+
+```yaml
+time:
+  - platform: homeassistant
+    id: ha_time
+    on_time:
+      - seconds: 2
+        minutes: 7
+        hours: 3
+        then:
+          - lambda: id(opnpool_1).sync_clock(id(ha_time).now());
+```
 
 My setup: Waveshare ESP32-C6-DEV-KIT-N8, Waveshare RS485 Board (3.3V, SP3485) with RSE on GPIO4 (`rts_pin: 4`), ESPHome 2025.11.0. To use it:
 
