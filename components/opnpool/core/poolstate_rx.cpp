@@ -732,6 +732,49 @@ _ctrl_sched_resp(cJSON * const dbg, network_ctrl_sched_resp_t const * const msg,
 }
 
 /**
+ * @brief     Log the name and function of one circuit (CTRL_CIRC_NAMES_RESP).
+ *
+ * @param msg Pointer to the received network_ctrl_circ_names_resp_t message.
+ */
+static void
+_ctrl_circ_names_resp(network_ctrl_circ_names_resp_t const * const msg)
+{
+    ESP_LOGI(TAG, "config: circuit %u: name id %u, function %u%s", msg->req_id, msg->name_id,
+             msg->function & 0x3F, (msg->function & 0x40) ? ", freeze protection" : "");
+}
+
+/**
+ * @brief     Log one custom circuit name (CTRL_CUSTOM_NAME_RESP).
+ *
+ * @param msg Pointer to the received network_ctrl_custom_name_resp_t message.
+ */
+static void
+_ctrl_custom_name_resp(network_ctrl_custom_name_resp_t const * const msg)
+{
+    ESP_LOGI(TAG, "config: custom name id %u: \"%.*s\"", 200U + msg->idx,
+             static_cast<int>(sizeof(msg->name)), msg->name);
+}
+
+/**
+ * @brief     Log the speeds the controller holds for a pump (CTRL_PUMP_CONFIG_RESP).
+ *
+ * @param msg Pointer to the received network_ctrl_pump_config_resp_t message.
+ */
+static void
+_ctrl_pump_config_resp(network_ctrl_pump_config_resp_t const * const msg)
+{
+    ESP_LOGI(TAG, "config: pump %u: type %u, priming %u min at %u rpm", msg->pump_id, msg->type,
+             msg->priming_time, (msg->priming_hi << 8) | msg->priming_lo);
+
+    for (uint8_t ii = 0; ii < std::size(msg->slot); ii++) {
+        if (msg->slot[ii].circuit_plus_1 == 0) continue;
+        ESP_LOGI(TAG, "config: pump %u slot %u: circuit %u, %u rpm", msg->pump_id, ii + 1U,
+                 msg->slot[ii].circuit_plus_1, (msg->slot[ii].speed_hi << 8) | msg->speed_lo[ii]);
+    }
+    ESP_LOG_BUFFER_HEX_LEVEL(TAG, msg, sizeof(*msg), ESP_LOG_DEBUG);
+}
+
+/**
  * @brief       Process one EasyTouch schedule slot (CTRL_SCHEDS_RESP).
  *
  * @param dbg   Optional JSON object for verbose debug logging.
@@ -1138,7 +1181,17 @@ update_state(network_msg_t const * const msg, poolstate_t * const new_state)
         case network_msg_typ_t::CTRL_CIRC_NAMES_REQ:
             break;
         case network_msg_typ_t::CTRL_CIRC_NAMES_RESP:
-            _ctrl_hex_bytes(dbg, msg->u.raw, sizeof(network_ctrl_circ_names_resp_t));
+            _ctrl_circ_names_resp(&msg->u.a5.ctrl_circ_names_resp);
+            break;
+        case network_msg_typ_t::CTRL_CUSTOM_NAME_REQ:
+            break;
+        case network_msg_typ_t::CTRL_CUSTOM_NAME_RESP:
+            _ctrl_custom_name_resp(&msg->u.a5.ctrl_custom_name_resp);
+            break;
+        case network_msg_typ_t::CTRL_PUMP_CONFIG_REQ:
+            break;
+        case network_msg_typ_t::CTRL_PUMP_CONFIG_RESP:
+            _ctrl_pump_config_resp(&msg->u.a5.ctrl_pump_config_resp);
             break;
         case network_msg_typ_t::CTRL_SCHEDS_REQ:
             break;

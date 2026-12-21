@@ -516,6 +516,12 @@ OpnPool::sync_clock(ESPTime const & now, uint8_t const tolerance_min)
     return true;
 }
 
+void
+OpnPool::read_config()
+{
+    pool_task_request_config();
+}
+
 void 
 OpnPool::dump_config() {
 

@@ -282,12 +282,44 @@ struct network_heater_resp_t {
 } PACK8;
 
 struct network_ctrl_circ_names_req_t {
-    uint8_t req_id;  // 0x01
+    uint8_t req_id;  // circuit index + 1
 } PACK8;
 
 struct network_ctrl_circ_names_resp_t {
-    uint8_t req_id;      // req 0x01 -> resp 01 01 48 00 00
-    uint8_t unknown[5];  // req 0x02 -> resp 02 00 03 00 00
+    uint8_t req_id;      // 0    ///< circuit index + 1; req 0x01 -> resp 01 01 48 00 00
+    uint8_t function;    // 1    ///< bits 0-5 circuit function, bit 6 freeze protection
+    uint8_t name_id;     // 2    ///< 1..101 built-in name, 200+ custom name (index name_id - 200)
+    uint8_t unknown[2];  // 3..4
+} PACK8;
+
+struct network_ctrl_custom_name_req_t {
+    uint8_t idx;  // 0..9
+} PACK8;
+
+struct network_ctrl_custom_name_resp_t {
+    uint8_t idx;       // 0
+    char    name[11];  // 1..11  ///< padded, not necessarily zero terminated
+} PACK8;
+
+struct network_ctrl_pump_config_req_t {
+    uint8_t pump_id;  // 1 = pump at address 0x60
+} PACK8;
+
+    // Speeds the controller holds for a variable speed pump. Longer replies carry
+    // zeros after these 31 bytes.
+struct network_ctrl_pump_config_resp_t {
+    uint8_t pump_id;       // 0
+    uint8_t type;          // 1       ///< 0 none, 64 VSF, 128/134/169/255 VS, others VF
+    uint8_t priming_time;  // 2       ///< [min]
+    uint8_t unknown_3;     // 3
+    uint8_t unit_bits;     // 4       ///< VSF only: bit n set means slot n is in rpm, else gpm
+    struct {
+        uint8_t circuit_plus_1;  ///< circuit index + 1 (0 = unused)
+        uint8_t speed_hi;        ///< rpm high byte (or gpm)
+    } PACK8 slot[8];       // 5..20
+    uint8_t priming_hi;    // 21
+    uint8_t speed_lo[8];   // 22..29
+    uint8_t priming_lo;    // 30
 } PACK8;
 
 struct network_ctrl_chem_req_t {
@@ -544,6 +576,10 @@ union network_data_a5_t {
     network_heater_resp_t          heater_resp;
     network_ctrl_circ_names_req_t  ctrl_circ_names_req;
     network_ctrl_circ_names_resp_t ctrl_circ_names_resp;
+    network_ctrl_custom_name_req_t  ctrl_custom_name_req;
+    network_ctrl_custom_name_resp_t ctrl_custom_name_resp;
+    network_ctrl_pump_config_req_t  ctrl_pump_config_req;
+    network_ctrl_pump_config_resp_t ctrl_pump_config_resp;
     network_ctrl_scheds_req_t      ctrl_scheds_req;
     network_ctrl_scheds_resp_t     ctrl_scheds_resp;
     network_ctrl_chem_req_t        ctrl_chem_req;
@@ -559,7 +595,10 @@ union network_data_ic_t {
     network_chlor_level_resp_t   chlor_level_resp;
 } PACK8;
 
-inline constexpr uint8_t DATALINK_MAX_DATA_SIZE = std::max(sizeof(network_data_a5_t), sizeof(network_data_ic_t));
+    // controllers pad CTRL_PUMP_CONFIG_RESP to more bytes than we decode
+constexpr size_t NETWORK_CTRL_PUMP_CONFIG_MAX_SIZE = 47;
+
+inline constexpr uint8_t DATALINK_MAX_DATA_SIZE = std::max({sizeof(network_data_a5_t), sizeof(network_data_ic_t), NETWORK_CTRL_PUMP_CONFIG_MAX_SIZE});
 
 union network_data_t {
     network_data_a5_t a5;
@@ -626,6 +665,10 @@ union network_data_t {
     X(CTRL_HEAT_SETPT_RESP,  sizeof(network_ctrl_heat_setpt_resp_t),false, A5_CTRL, datalink_ctrl_typ_t::HEAT_SETPT_RESP) \
     X(CTRL_CIRC_NAMES_REQ,   sizeof(network_ctrl_circ_names_req_t), false, A5_CTRL, datalink_ctrl_typ_t::CIRC_NAMES_REQ)  \
     X(CTRL_CIRC_NAMES_RESP,  sizeof(network_ctrl_circ_names_resp_t),false, A5_CTRL, datalink_ctrl_typ_t::CIRC_NAMES_RESP) \
+    X(CTRL_CUSTOM_NAME_REQ,  sizeof(network_ctrl_custom_name_req_t),  false, A5_CTRL, datalink_ctrl_typ_t::CUSTOM_NAME_REQ)  \
+    X(CTRL_CUSTOM_NAME_RESP, sizeof(network_ctrl_custom_name_resp_t), false, A5_CTRL, datalink_ctrl_typ_t::CUSTOM_NAME_RESP) \
+    X(CTRL_PUMP_CONFIG_REQ,  sizeof(network_ctrl_pump_config_req_t),  false, A5_CTRL, datalink_ctrl_typ_t::PUMP_CONFIG_REQ)  \
+    X(CTRL_PUMP_CONFIG_RESP, sizeof(network_ctrl_pump_config_resp_t), false, A5_CTRL, datalink_ctrl_typ_t::PUMP_CONFIG_RESP) \
     X(CTRL_SCHEDS_REQ,       sizeof(network_ctrl_scheds_req_t),     false, A5_CTRL, datalink_ctrl_typ_t::SCHEDS_REQ)    \
     X(CTRL_SCHEDS_RESP,      sizeof(network_ctrl_scheds_resp_t),    false, A5_CTRL, datalink_ctrl_typ_t::SCHEDS_RESP)   \
     X(CTRL_CHEM_REQ,         sizeof(network_ctrl_chem_req_t),       false, A5_CTRL, datalink_ctrl_typ_t::CHEM_REQ)      \

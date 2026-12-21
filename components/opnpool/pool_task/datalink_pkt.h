@@ -81,7 +81,8 @@ enum class datalink_ctrl_typ_t : uint8_t {
     LAYOUT_RESP      = 0x21,
     LAYOUT_SET       = 0xA1,
     LAYOUT_REQ       = 0xE1,
-    CUSTOM_MODEL_REQ = 0xCA,
+    CUSTOM_NAME_RESP = 0x0A,
+    CUSTOM_NAME_REQ  = 0xCA,
     CIRC_NAMES_RESP  = 0x0B,
     CIRC_NAMES_REQ   = 0xCB,
     SCHEDS_RESP      = 0x11,
@@ -98,6 +99,8 @@ enum class datalink_ctrl_typ_t : uint8_t {
     HEAT_SETPT_REQ   = 0xE8,
     HEATER_SET       = 0x72,  ///< Controller → heater: set operating mode (off/heat/cool)
     HEATER_RESP      = 0x73,  ///< Heater → controller: current mode and status
+    PUMP_CONFIG_RESP = 0x18,
+    PUMP_CONFIG_REQ  = 0xD8,
     VERSION_RESP     = 0xFC,
     VERSION_REQ      = 0xFD
     // SPA_CTRL_REQ     = 0xD6,

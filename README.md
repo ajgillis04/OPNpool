@@ -27,6 +27,10 @@ time:
           - lambda: id(opnpool_1).sync_clock(id(ha_time).now());
 ```
 
+- **`read_config()` to see what's stored in the panel.** Logs the speed the panel holds for each pump circuit and the circuit names (as Pentair name ids, custom names as text). It only reads, nothing is changed. Look for lines starting with `config:`, it takes about two minutes.
+
+I'm on ESPHome 2025.11.0. It doesn't build on 2026.12 yet: that version uses native ESP-IDF 6 builds, which ignore the include path OPNpool sets.
+
 My setup: Waveshare ESP32-C6-DEV-KIT-N8, Waveshare RS485 Board (3.3V, SP3485) with RSE on GPIO4 (`rts_pin: 4`), ESPHome 2025.11.0. To use it:
 
 ```yaml

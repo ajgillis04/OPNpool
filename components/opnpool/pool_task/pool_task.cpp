@@ -40,6 +40,7 @@
 #include <esp_types.h>
 #include "esphome/core/log.h"
 #include <string.h>
+#include <atomic>
 
 #include "utils/to_str.h"
 #include "utils/enum_helpers.h"
@@ -62,6 +63,7 @@ constexpr char TAG[] = "pool_task";
 
 constexpr uint32_t POOL_TASK_DELAY_MS       = 100;        ///< Main loop delay between iterations [ms]
 constexpr uint32_t POOL_REQ_INTERVAL_MS     = 30 * 1000;  ///< Interval between periodic controller queries [ms]
+constexpr uint32_t POOL_CONFIG_INTERVAL_MS  = 3 * 1000;   ///< Interval between configuration requests [ms]
 constexpr uint32_t POOL_REQ_TASK_STACK_SIZE = 2 * 4096;   ///< Stack size for pool_req_task [bytes]
 
 /// Controller address learned from broadcast messages. Used as destination for outgoing requests.
@@ -71,6 +73,15 @@ static datalink_addr_t _controller_addr = datalink_addr_t::unknown();
 /// (e.g. an EasyTouch on firmware 2.150 that broadcasts 0x39) ignore requests that
 /// carry a different version. 0 = not learned yet.
 static uint8_t _controller_ver = 0;
+
+/// Set by pool_task_request_config(), cleared once pool_req_task() has asked for everything.
+static std::atomic<bool> _config_requested{false};
+
+void
+pool_task_request_config()
+{
+    _config_requested = true;
+}
 
 
 /**
@@ -193,19 +204,20 @@ _queue_req(rs485_handle_t const rs485, network_msg_typ_t const typ)
 }
 
 /**
- * @brief Queues an EasyTouch schedule request for one schedule slot.
+ * @brief Queues a request that carries a one byte index (schedule slot, circuit, name, pump).
  *
- * @param[in] rs485    RS-485 handle for queuing outgoing packets.
- * @param[in] sched_id Schedule slot to request (1..NETWORK_CTRL_SCHEDS_COUNT).
+ * @param[in] rs485 RS-485 handle for queuing outgoing packets.
+ * @param[in] typ   Network message type to send, with a one byte payload.
+ * @param[in] idx   The index to request.
  */
 static void
-_queue_scheds_req(rs485_handle_t const rs485, uint8_t const sched_id)
+_queue_idx_req(rs485_handle_t const rs485, network_msg_typ_t const typ, uint8_t const idx)
 {
     network_msg_t msg = {};
-    msg.typ = network_msg_typ_t::CTRL_SCHEDS_REQ;
+    msg.typ = typ;
     msg.src = datalink_addr_t::wireless_remote();
     msg.dst = _controller_addr;
-    msg.u.a5.ctrl_scheds_req.sched_id = sched_id;
+    msg.u.raw[0] = idx;
 
     datalink_pkt_t * const pkt = static_cast<datalink_pkt_t*>(calloc(1, sizeof(datalink_pkt_t)));
 
@@ -308,8 +320,26 @@ pool_req_task(void * rs485_void)
 
             // EasyTouch keeps its schedules in slots, one per message. Ask for one
             // slot per cycle so a full refresh takes NETWORK_CTRL_SCHEDS_COUNT cycles.
-        _queue_scheds_req(rs485, sched_id);
+        _queue_idx_req(rs485, network_msg_typ_t::CTRL_SCHEDS_REQ, sched_id);
         sched_id = (sched_id % NETWORK_CTRL_SCHEDS_COUNT) + 1;
+
+            // read the names and pump speeds on demand, slowly enough to let the
+            // transmit queue drain (one packet per controller broadcast)
+        if (_config_requested.exchange(false)) {
+            vTaskDelay((TickType_t)4 * POOL_CONFIG_INTERVAL_MS / portTICK_PERIOD_MS);
+            for (uint8_t id = 1; id <= 2; id++) {
+                _queue_idx_req(rs485, network_msg_typ_t::CTRL_PUMP_CONFIG_REQ, id);
+                vTaskDelay((TickType_t)POOL_CONFIG_INTERVAL_MS / portTICK_PERIOD_MS);
+            }
+            for (uint8_t id = 1; id <= 20; id++) {
+                _queue_idx_req(rs485, network_msg_typ_t::CTRL_CIRC_NAMES_REQ, id);
+                vTaskDelay((TickType_t)POOL_CONFIG_INTERVAL_MS / portTICK_PERIOD_MS);
+            }
+            for (uint8_t id = 0; id < 10; id++) {
+                _queue_idx_req(rs485, network_msg_typ_t::CTRL_CUSTOM_NAME_REQ, id);
+                vTaskDelay((TickType_t)POOL_CONFIG_INTERVAL_MS / portTICK_PERIOD_MS);
+            }
+        }
     }
 }
 

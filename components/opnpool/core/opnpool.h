@@ -149,6 +149,10 @@ class OpnPool : public Component {
     /// Sets the controller's clock to `now` if it is more than `tolerance_min` minutes off,
     /// or shows a different date. Returns true if a TIME_SET was sent.
     bool sync_clock(ESPTime const & now, uint8_t tolerance_min = 2);
+
+    /// Reads the pump speeds and circuit names from the controller and logs them ("config: ..").
+    /// Read only. Starts within 30 seconds and takes about two minutes.
+    void read_config();
     
   protected:
     rs485_pins_t rs485_pins_;                ///< RS-485 GPIO pin configuration.

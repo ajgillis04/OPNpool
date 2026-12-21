@@ -30,5 +30,8 @@ namespace opnpool {
  */
 void pool_task(void * ipc_void);
 
+/// Asks the controller for its pump speeds and circuit names. The replies are logged.
+void pool_task_request_config();
+
 }  // namespace opnpool
 }  // namespace esphome

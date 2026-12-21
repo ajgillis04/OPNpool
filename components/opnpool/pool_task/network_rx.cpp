@@ -92,7 +92,10 @@ _decode_msg_a5_ctrl(datalink_pkt_t const * const pkt, network_msg_t * const msg)
         return ESP_FAIL;
     }
 
-    if (pkt->data_len != info->size) {
+        // some controllers pad the pump configuration with zeros
+    bool const padded = datalink_ctrl_typ == datalink_ctrl_typ_t::PUMP_CONFIG_RESP && pkt->data_len > info->size;
+
+    if (pkt->data_len != info->size && !padded) {
         ESP_LOGW(TAG, "%s => %s invalid length: expected %lu, got %u", enum_str(datalink_ctrl_typ), enum_str(msg->typ), info->size, pkt->data_len);
         return ESP_FAIL;
     }

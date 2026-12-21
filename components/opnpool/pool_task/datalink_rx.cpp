@@ -269,7 +269,7 @@ _read_head(rs485_handle_t const rs485, local_data_t * const local, datalink_pkt_
                 pkt->dst      = hdr->dst;
                 pkt->ver      = hdr->ver;
                 pkt->data_len = hdr->len;
-                if (pkt->data_len > sizeof(network_data_a5_t)) {
+                if (pkt->data_len > DATALINK_MAX_DATA_SIZE) {
                     return ESP_FAIL;
                 }
                 return ESP_OK;
