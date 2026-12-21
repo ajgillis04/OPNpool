@@ -23,6 +23,7 @@
 #include <esp_system.h>
 #include <esp_types.h>
 #include <esphome/core/component.h>
+#include <esphome/core/time.h>
 
 #include "utils/enum_helpers.h"
 #include "opnpool_ids.h"
@@ -143,6 +144,11 @@ class OpnPool : public Component {
     ipc_t *         get_ipc()              { return ipc_; }                 ///< Returns IPC structure pointer.
     PoolState *     get_opnpool_state()    { return poolState_; }           ///< Returns pool state pointer.
     OpnPoolSwitch * get_switch(uint8_t id) { return this->switches_[id]; }  ///< Returns switch by ID.
+
+    // ========== Actions ==========
+    /// Sets the controller's clock to `now` if it is more than `tolerance_min` minutes off,
+    /// or shows a different date. Returns true if a TIME_SET was sent.
+    bool sync_clock(ESPTime const & now, uint8_t tolerance_min = 2);
     
   protected:
     rs485_pins_t rs485_pins_;                ///< RS-485 GPIO pin configuration.

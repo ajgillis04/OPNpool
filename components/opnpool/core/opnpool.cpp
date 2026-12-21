@@ -28,6 +28,8 @@
  * @license SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include <algorithm>
+#include <cstdlib>
 #include <esp_system.h>
 #include <esp_types.h>
 #include <esphome/core/log.h>
@@ -424,6 +426,92 @@ OpnPool::loop() {
  * assignments and the configuration of all associated climate, switch, sensor, binary
  * sensor, and text sensor components.
  */
+/**
+ * @brief Sets the pool controller's clock from an external time source.
+ *
+ * @details
+ * Pool controllers drift, and an EasyTouch with automatic DST turned off stays an
+ * hour out after every DST change. Call this periodically (e.g. hourly from an
+ * ESPHome `time:` on_time trigger) with the Home Assistant or SNTP time. A
+ * CTRL_TIME_SET is only sent when the controller's clock is more than
+ * `tolerance_min` minutes off, or its date differs, so the controller isn't
+ * rewritten for nothing.
+ *
+ * @param[in] now           Current local time. Ignored if not valid.
+ * @param[in] tolerance_min Allowed difference in minutes before the clock is set.
+ * @return                  True if a TIME_SET message was sent.
+ */
+bool
+OpnPool::sync_clock(ESPTime const & now, uint8_t const tolerance_min)
+{
+    if (!now.is_valid()) {
+        ESP_LOGW(TAG, "sync_clock: no valid time yet");
+        return false;
+    }
+    if (!poolState_ || !ipc_) {
+        return false;
+    }
+    poolstate_t state;
+    poolState_->get(&state);
+
+    datalink_addr_t const controller_addr = state.system.addr.value;
+    if (!state.system.addr.valid || !controller_addr.is_controller()) {
+        ESP_LOGW(TAG, "sync_clock: controller address still unknown");
+        return false;
+    }
+    if (!state.system.tod.time.valid || !state.system.tod.date.valid) {
+        ESP_LOGD(TAG, "sync_clock: controller time/date not received yet");
+        return false;
+    }
+
+    network_time_t const & ctrl_time = state.system.tod.time.value;
+    network_date_t const & ctrl_date = state.system.tod.date.value;
+
+    int const now_min  = now.hour * 60 + now.minute;
+    int const ctrl_min = ctrl_time.hour * 60 + ctrl_time.minute;
+    int diff = abs(now_min - ctrl_min);
+    diff = std::min(diff, 24 * 60 - diff);  // 23:59 vs 00:00 is one minute
+
+    uint8_t const year_2d = static_cast<uint8_t>(now.year % 100);
+    bool const date_same = ctrl_date.day == now.day_of_month &&
+                           ctrl_date.month == now.month &&
+                           ctrl_date.year == year_2d;
+
+    if (diff <= tolerance_min && date_same) {
+        ESP_LOGD(TAG, "sync_clock: controller clock %02u:%02u is within %u min", ctrl_time.hour, ctrl_time.minute, tolerance_min);
+        return false;
+    }
+
+    network_msg_t msg = {};
+    msg.src = datalink_addr_t::wireless_remote();
+    msg.dst = controller_addr;
+    msg.typ = network_msg_typ_t::CTRL_TIME_SET;
+    msg.u.a5.ctrl_time = {
+        .time = {
+            .hour = now.hour,
+            .minute = now.minute
+        },
+        .dayoftheweek = static_cast<uint8_t>(1U << (now.day_of_week - 1)),  // Sun=0x01 .. Sat=0x40 (ESPTime: Sun=1)
+        .date = {
+            .day = now.day_of_month,
+            .month = now.month,
+            .year = year_2d
+        },
+        .clk_speed = 0,
+        .dst_auto = 0,  // the external time source handles DST
+    };
+
+    ESP_LOGI(TAG, "Setting controller clock from %02u:%02u %02u/%02u/%02u to %02u:%02u %02u/%02u/%02u",
+             ctrl_time.hour, ctrl_time.minute, ctrl_date.day, ctrl_date.month, ctrl_date.year,
+             now.hour, now.minute, now.day_of_month, now.month, year_2d);
+
+    if (ipc_send_network_msg_to_pool_task(&msg, ipc_) != ESP_OK) {
+        ESP_LOGW(TAG, "Failed to send TIME_SET message to pool task");
+        return false;
+    }
+    return true;
+}
+
 void 
 OpnPool::dump_config() {
 
